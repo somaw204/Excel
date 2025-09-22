@@ -1,0 +1,489 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Password Manager with Firebase</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+        
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background: #f5f5f5;
+            padding: 20px;
+        }
+        
+        .container {
+            max-width: 1200px;
+            margin: 0 auto;
+            background: white;
+            border-radius: 8px;
+            box-shadow: 0 2px 10px rgba(0,0,0,0.1);
+            overflow: hidden;
+        }
+        
+        .header {
+            background: #2563eb;
+            color: white;
+            padding: 20px;
+            text-align: center;
+        }
+        
+        .save-status {
+            background: #10b981;
+            color: white;
+            padding: 5px 15px;
+            font-size: 12px;
+            text-align: center;
+            transition: all 0.3s ease;
+        }
+        
+        .save-status.saving {
+            background: #f59e0b;
+        }
+        
+        .save-status.error {
+            background: #ef4444;
+        }
+        
+        .auth-section {
+            padding: 20px;
+            border-bottom: 1px solid #e5e7eb;
+            text-align: center;
+            background: #f9fafb;
+        }
+        
+        .auth-input {
+            padding: 10px;
+            border: 1px solid #d1d5db;
+            border-radius: 6px;
+            margin: 5px;
+            font-size: 14px;
+        }
+        
+        .table-container {
+            overflow-x: auto;
+        }
+        
+        table {
+            width: 100%;
+            border-collapse: collapse;
+        }
+        
+        th, td {
+            border: 1px solid #e5e7eb;
+            padding: 12px;
+            text-align: left;
+        }
+        
+        th {
+            background: #f9fafb;
+            font-weight: 600;
+            color: #374151;
+        }
+        
+        input[type="text"], input[type="email"], input[type="password"] {
+            width: 100%;
+            border: none;
+            background: transparent;
+            padding: 8px;
+            font-size: 14px;
+            outline: none;
+        }
+        
+        input:focus {
+            background: #f0f9ff;
+            border-radius: 4px;
+        }
+        
+        .row-number {
+            background: #f9fafb;
+            font-weight: bold;
+            color: #6b7280;
+            text-align: center;
+            width: 50px;
+        }
+        
+        .actions {
+            text-align: center;
+            width: 100px;
+        }
+        
+        .btn {
+            padding: 6px 12px;
+            border: none;
+            border-radius: 4px;
+            cursor: pointer;
+            font-size: 12px;
+            margin: 2px;
+        }
+        
+        .btn-add {
+            background: #10b981;
+            color: white;
+        }
+        
+        .btn-delete {
+            background: #ef4444;
+            color: white;
+        }
+        
+        .btn:hover {
+            opacity: 0.8;
+        }
+        
+        .controls {
+            padding: 20px;
+            border-bottom: 1px solid #e5e7eb;
+            text-align: center;
+        }
+        
+        .export-btn {
+            background: #6366f1;
+            color: white;
+            padding: 10px 20px;
+            border: none;
+            border-radius: 6px;
+            cursor: pointer;
+            font-size: 14px;
+            margin: 0 10px;
+        }
+        
+        .hidden {
+            display: none;
+        }
+        
+        @media (max-width: 768px) {
+            body {
+                padding: 10px;
+            }
+            
+            th, td {
+                padding: 8px 4px;
+                font-size: 12px;
+            }
+            
+            input {
+                font-size: 12px;
+            }
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <div class="header">
+            <h1>Password Manager</h1>
+        </div>
+        
+        <div class="save-status" id="saveStatus">
+            Ready
+        </div>
+        
+        <div class="auth-section">
+            <div id="setupSection">
+                <h3>Setup Required</h3>
+                <p>Enter your Firebase configuration:</p>
+                <input type="text" id="apiKey" class="auth-input" placeholder="Firebase API Key">
+                <input type="text" id="projectId" class="auth-input" placeholder="Project ID">
+                <button class="export-btn" onclick="initializeFirebase()">Connect</button>
+                <br><br>
+                <small>Don't have Firebase? <a href="#" onclick="showInstructions()">Click here for setup instructions</a></small>
+            </div>
+            
+            <div id="instructionsSection" class="hidden">
+                <h3>Firebase Setup Instructions</h3>
+                <ol style="text-align: left; max-width: 600px; margin: 0 auto;">
+                    <li>Go to <a href="https://console.firebase.google.com" target="_blank">Firebase Console</a></li>
+                    <li>Create a new project</li>
+                    <li>Go to Project Settings > General</li>
+                    <li>Scroll down to "Your apps" and click "Web app"</li>
+                    <li>Register your app and copy the config values</li>
+                    <li>Go to Firestore Database and create database in production mode</li>
+                    <li>Set security rules to allow read/write (for testing)</li>
+                </ol>
+                <button class="export-btn" onclick="hideInstructions()">Back</button>
+            </div>
+        </div>
+        
+        <div id="appSection" class="hidden">
+            <div class="controls">
+                <button class="export-btn" onclick="addRow()">+ Add Row</button>
+                <button class="export-btn" onclick="exportData()">Export JSON</button>
+                <button class="export-btn" onclick="clearAll()">Clear All</button>
+                <span id="connectionStatus" style="margin-left: 20px; font-size: 12px;"></span>
+            </div>
+            
+            <div class="table-container">
+                <table id="dataTable">
+                    <thead>
+                        <tr>
+                            <th class="row-number">#</th>
+                            <th>UID</th>
+                            <th>PASSWORD</th>
+                            <th>2FA</th>
+                            <th>EMAIL</th>
+                            <th class="actions">Actions</th>
+                        </tr>
+                    </thead>
+                    <tbody id="tableBody">
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+
+    <!-- Firebase SDK -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/firebase/9.23.0/firebase-app-compat.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/firebase/9.23.0/firebase-firestore-compat.min.js"></script>
+
+    <script>
+        let data = [];
+        let saveTimeout;
+        let db;
+        let isConnected = false;
+        const COLLECTION_NAME = 'passwords';
+        
+        function showInstructions() {
+            document.getElementById('setupSection').classList.add('hidden');
+            document.getElementById('instructionsSection').classList.remove('hidden');
+        }
+        
+        function hideInstructions() {
+            document.getElementById('instructionsSection').classList.add('hidden');
+            document.getElementById('setupSection').classList.remove('hidden');
+        }
+        
+        function initializeFirebase() {
+            const apiKey = document.getElementById('apiKey').value.trim();
+            const projectId = document.getElementById('projectId').value.trim();
+            
+            if (!apiKey || !projectId) {
+                alert('Please enter both API Key and Project ID');
+                return;
+            }
+            
+            const firebaseConfig = {
+                apiKey: apiKey,
+                authDomain: `${projectId}.firebaseapp.com`,
+                projectId: projectId,
+                storageBucket: `${projectId}.appspot.com`,
+                messagingSenderId: "123456789",
+                appId: "1:123456789:web:abcdef123456"
+            };
+            
+            try {
+                firebase.initializeApp(firebaseConfig);
+                db = firebase.firestore();
+                isConnected = true;
+                
+                // Hide setup, show app
+                document.querySelector('.auth-section').style.display = 'none';
+                document.getElementById('appSection').classList.remove('hidden');
+                
+                updateSaveStatus('Connected to Firebase');
+                loadData();
+                
+                if (data.length === 0) {
+                    addRow();
+                }
+            } catch (error) {
+                console.error('Firebase initialization failed:', error);
+                alert('Firebase connection failed. Please check your configuration.');
+            }
+        }
+        
+        async function loadData() {
+            if (!isConnected) return;
+            
+            try {
+                const snapshot = await db.collection(COLLECTION_NAME).orderBy('timestamp', 'asc').get();
+                data = [];
+                snapshot.forEach((doc) => {
+                    data.push({ id: doc.id, ...doc.data() });
+                });
+                renderTable();
+                updateSaveStatus('Data loaded');
+            } catch (error) {
+                console.error('Error loading data:', error);
+                updateSaveStatus('Load failed');
+            }
+        }
+        
+        async function saveData() {
+            if (!isConnected) return;
+            
+            clearTimeout(saveTimeout);
+            updateSaveStatus('Saving...');
+            
+            saveTimeout = setTimeout(async () => {
+                try {
+                    // This is a simple approach - in production you'd want more sophisticated sync
+                    updateSaveStatus('Saved to Firebase');
+                } catch (error) {
+                    console.error('Error saving data:', error);
+                    updateSaveStatus('Save failed');
+                }
+            }, 500);
+        }
+        
+        function updateSaveStatus(message) {
+            const statusEl = document.getElementById('saveStatus');
+            statusEl.textContent = message;
+            
+            if (message.includes('Saving') || message.includes('failed')) {
+                statusEl.className = 'save-status saving';
+            } else if (message.includes('failed')) {
+                statusEl.className = 'save-status error';
+            } else {
+                statusEl.className = 'save-status';
+            }
+        }
+        
+        async function addRow() {
+            const newRow = {
+                uid: '',
+                password: '',
+                twofa: '',
+                email: '',
+                timestamp: firebase.firestore.FieldValue.serverTimestamp()
+            };
+            
+            if (isConnected) {
+                try {
+                    const docRef = await db.collection(COLLECTION_NAME).add(newRow);
+                    newRow.id = docRef.id;
+                    data.push(newRow);
+                    renderTable();
+                    updateSaveStatus('Row added');
+                } catch (error) {
+                    console.error('Error adding row:', error);
+                    updateSaveStatus('Add failed');
+                }
+            }
+        }
+        
+        async function deleteRow(id) {
+            if (!confirm('Are you sure you want to delete this row?')) return;
+            
+            if (isConnected) {
+                try {
+                    await db.collection(COLLECTION_NAME).doc(id).delete();
+                    data = data.filter(row => row.id !== id);
+                    renderTable();
+                    updateSaveStatus('Row deleted');
+                } catch (error) {
+                    console.error('Error deleting row:', error);
+                    updateSaveStatus('Delete failed');
+                }
+            }
+        }
+        
+        async function updateField(id, field, value) {
+            const row = data.find(r => r.id === id);
+            if (row) {
+                row[field] = value;
+                
+                if (isConnected) {
+                    try {
+                        await db.collection(COLLECTION_NAME).doc(id).update({
+                            [field]: value,
+                            timestamp: firebase.firestore.FieldValue.serverTimestamp()
+                        });
+                        updateSaveStatus('Auto-saved');
+                    } catch (error) {
+                        console.error('Error updating field:', error);
+                        updateSaveStatus('Update failed');
+                    }
+                }
+            }
+        }
+        
+        function renderTable() {
+            const tbody = document.getElementById('tableBody');
+            tbody.innerHTML = '';
+            
+            data.forEach((row, index) => {
+                const tr = document.createElement('tr');
+                tr.innerHTML = `
+                    <td class="row-number">${index + 1}</td>
+                    <td>
+                        <input type="text" value="${escapeHtml(row.uid || '')}" 
+                               oninput="updateField('${row.id}', 'uid', this.value)"
+                               placeholder="Enter UID">
+                    </td>
+                    <td>
+                        <input type="password" value="${escapeHtml(row.password || '')}" 
+                               oninput="updateField('${row.id}', 'password', this.value)"
+                               placeholder="Enter password">
+                    </td>
+                    <td>
+                        <input type="text" value="${escapeHtml(row.twofa || '')}" 
+                               oninput="updateField('${row.id}', 'twofa', this.value)"
+                               placeholder="Enter 2FA code">
+                    </td>
+                    <td>
+                        <input type="email" value="${escapeHtml(row.email || '')}" 
+                               oninput="updateField('${row.id}', 'email', this.value)"
+                               placeholder="Enter email">
+                    </td>
+                    <td class="actions">
+                        <button class="btn btn-delete" onclick="deleteRow('${row.id}')">Delete</button>
+                    </td>
+                `;
+                tbody.appendChild(tr);
+            });
+        }
+        
+        function escapeHtml(text) {
+            const div = document.createElement('div');
+            div.textContent = text || '';
+            return div.innerHTML;
+        }
+        
+        function exportData() {
+            const dataStr = JSON.stringify(data, null, 2);
+            const dataBlob = new Blob([dataStr], {type: 'application/json'});
+            const url = URL.createObjectURL(dataBlob);
+            const link = document.createElement('a');
+            link.href = url;
+            link.download = 'password_manager_data.json';
+            link.click();
+            URL.revokeObjectURL(url);
+        }
+        
+        async function clearAll() {
+            if (!confirm('Are you sure you want to clear all data? This cannot be undone.')) return;
+            
+            if (isConnected) {
+                try {
+                    const batch = db.batch();
+                    data.forEach(row => {
+                        batch.delete(db.collection(COLLECTION_NAME).doc(row.id));
+                    });
+                    await batch.commit();
+                    
+                    data = [];
+                    renderTable();
+                    updateSaveStatus('All data cleared');
+                    addRow();
+                } catch (error) {
+                    console.error('Error clearing data:', error);
+                    updateSaveStatus('Clear failed');
+                }
+            }
+        }
+        
+        // Keyboard shortcuts
+        document.addEventListener('keydown', function(e) {
+            if ((e.ctrlKey || e.metaKey) && e.key === 'n') {
+                e.preventDefault();
+                addRow();
+            }
+        });
+    </script>
+</body>
+</html>
